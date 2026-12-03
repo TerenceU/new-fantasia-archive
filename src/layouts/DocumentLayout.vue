@@ -97,11 +97,13 @@ import appHeader from "src/components/AppHeader.vue"
 import documentControl from "src/components/DocumentControl.vue"
 import { engageBlueprints, retrieveAllBlueprints } from "src/scripts/databaseManager/blueprintManager"
 import repairProjectDialog from "src/components/dialogs/RepairProject.vue"
+import { retrieveCurrentProjectCustomCSS, retrieveCurrentProjectName } from "src/scripts/projectManagement/projectManagent"
+import { getLinkedFolder, isDataFolder, startFileSync, stopFileSync, syncFolderToDatabase } from "src/scripts/fileSync/fileSync"
 
 import { extend } from "quasar"
 import { OptionsStateInteface } from "src/store/module-options/state"
 import { I_Blueprint } from "src/interfaces/I_Blueprint"
-import { I_ShortenedDocument } from "src/interfaces/I_OpenedDocument"
+import { I_OpenedDocument, I_ShortenedDocument } from "src/interfaces/I_OpenedDocument"
 
 @Component({
   components: {
@@ -123,7 +125,11 @@ export default class DocumentLayout extends BaseClass {
     if (this.SGET_allDocumentsFirstRunState) {
       await this.processBluePrints()
       this.establishAllDocumentDatabases()
+      const syncFolder = await this.prepareDataFolder()
       await this.loadAllProjectDocuments()
+      if (syncFolder) {
+        startFileSync(syncFolder, this.SGET_allBlueprints.map(b => b._id), this.handleExternalChange)
+      }
     }
 
     // Unfuck the rendering by giving the app some time to load first
@@ -192,6 +198,91 @@ export default class DocumentLayout extends BaseClass {
     }
 
     this.SSET_allDocumentsMarkAsNonFirstRun()
+  }
+
+  /****************************************************************/
+  // CARTELLA DATI
+  /****************************************************************/
+
+  /**
+   * Se il progetto è collegato a una cartella dati, allinea il database alla cartella.
+   * Restituisce la cartella da sorvegliare, oppure null.
+   */
+  async prepareDataFolder (): Promise<string | null> {
+    stopFileSync()
+    const folder = getLinkedFolder()
+    if (!folder) {
+      return null
+    }
+    if (!isDataFolder(folder)) {
+      this.$q.notify({
+        type: "warning",
+        timeout: 0,
+        actions: [{ label: "OK", color: "white" }],
+        message: `Cartella dati non trovata: ${folder}. Lavoro solo sul database interno finché non torna disponibile.`
+      })
+      return null
+    }
+    const report = await syncFolderToDatabase(folder, this.SGET_allBlueprints.map(b => b._id))
+    // Nome e CSS del progetto arrivano dalla cartella: vanno riletti dopo l'allineamento
+    this.SSET_setProjectName(await retrieveCurrentProjectName())
+    this.SSET_setProjectCustomCSS(await retrieveCurrentProjectCustomCSS())
+    if (report.skipped.length > 0) {
+      this.$q.notify({
+        type: "warning",
+        timeout: 0,
+        actions: [{ label: "OK", color: "white" }],
+        message: `Cartella dati: sottocartelle vuote o mancanti, non allineate per prudenza: ${report.skipped.join(", ")}`
+      })
+    }
+    return folder
+  }
+
+  /**
+   * Una scheda è cambiata fuori dall'app (OneDrive, editor, Claude): aggiorna albero e schede aperte
+   */
+  handleExternalChange (dbName: string, id: string, doc: Record<string, any> | null) {
+    const typeDocs = this.SGET_allDocumentsByType(dbName)
+    if (!typeDocs) {
+      return
+    }
+    const existing = typeDocs.docs.find(d => d._id === id)
+    const opened = this.SGET_allOpenedDocuments.docs.find(d => d._id === id)
+
+    if (!doc) {
+      if (opened) {
+        this.SSET_removeOpenedDocument({ doc: opened, treeAction: false })
+      }
+      if (existing) {
+        this.SSET_removeDocument({ doc: existing })
+      }
+      return
+    }
+
+    const fullDoc = doc as unknown as I_OpenedDocument
+    const shortDoc = this.mapShortDocument(fullDoc as unknown as I_ShortenedDocument, typeDocs.docs as unknown as I_OpenedDocument[])
+    if (existing) {
+      this.SSET_updateDocument({ doc: shortDoc })
+    }
+    else {
+      this.SSET_addDocument({ doc: shortDoc })
+    }
+
+    if (opened) {
+      if (opened.hasEdits) {
+        this.$q.notify({
+          type: "warning",
+          message: `"${shortDoc.label}" è cambiata fuori dall'app mentre la stai modificando: salvando terrai la tua versione.`
+        })
+      }
+      else {
+        const refreshed: I_OpenedDocument = extend(true, {}, fullDoc)
+        refreshed.editMode = opened.editMode
+        refreshed.hasEdits = false
+        refreshed.isNew = false
+        this.SSET_updateOpenedDocument({ doc: refreshed, treeAction: false })
+      }
+    }
   }
 
   /****************************************************************/

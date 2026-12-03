@@ -7,6 +7,7 @@ import PouchDB from "pouchdb"
 import fs from "fs"
 import path from "path"
 import { extend } from "quasar"
+import { setLinkedFolder, stopFileSync } from "src/scripts/fileSync/fileSync"
 
 /**
    * Creates a brand new project and deleted any present data avaiable right now
@@ -139,6 +140,10 @@ export const saveProject = (projectName: string, Loading: any, loadingSetup: any
  * Delete the current project and all its data
  */
 export const removeCurrentProject = async () => {
+  // Il progetto viene sostituito: la cartella dati collegata non va più toccata
+  stopFileSync()
+  setLinkedFolder(null)
+
   /*eslint-disable */
   // @ts-ignore
   const allDBS = await indexedDB.databases()

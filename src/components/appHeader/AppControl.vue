@@ -204,6 +204,38 @@
               active
               active-class="bg-gunmetal-light text-cultured"
               class="noHigh"
+              @click="commenceChooseDataFolder"
+            >
+              <q-item-section>
+                <q-item-label>Cartella dati...</q-item-label>
+                <q-item-label caption class="text-cultured" v-if="linkedDataFolder">{{ linkedDataFolder }}</q-item-label>
+              </q-item-section>
+              <q-item-section avatar>
+                <q-icon name="mdi-folder-sync-outline" />
+              </q-item-section>
+            </q-item>
+
+            <q-item
+              v-close-popup
+              clickable
+              active
+              active-class="bg-gunmetal-light text-cultured"
+              class="noHigh"
+              @click="commenceUnlinkDataFolder"
+              v-if="linkedDataFolder"
+            >
+              <q-item-section>Scollega cartella dati</q-item-section>
+              <q-item-section avatar>
+                <q-icon name="mdi-folder-remove-outline" />
+              </q-item-section>
+            </q-item>
+
+            <q-item
+              v-close-popup
+              clickable
+              active
+              active-class="bg-gunmetal-light text-cultured"
+              class="noHigh"
               @click="loadProjectAssignUID"
             >
               <q-item-section>Load existing project</q-item-section>
@@ -625,6 +657,8 @@ import customCssEditorDialog from "src/components/dialogs/CustomCssEditor.vue"
 
 import { Loading, QSpinnerGears } from "quasar"
 import { saveProject } from "src/scripts/projectManagement/projectManagent"
+import { getLinkedFolder } from "src/scripts/fileSync/fileSync"
+import { chooseDataFolder, unlinkDataFolder } from "src/scripts/fileSync/dataFolderActions"
 import { toggleDevTools } from "src/scripts/utilities/devTools"
 
 import appLogo from "src/assets/appLogo.png"
@@ -780,6 +814,22 @@ export default class AppControl extends BaseClass {
       spinner: QSpinnerGears
     }
     saveProject(projectName, Loading, setup, this.$q)
+  }
+
+  /****************************************************************/
+  // Cartella dati
+  /****************************************************************/
+
+  linkedDataFolder: string | null = getLinkedFolder()
+
+  async commenceChooseDataFolder () {
+    await chooseDataFolder(this.$router, this.$q, this, !!(this.projectExists && !this.isFrontpage))
+    this.linkedDataFolder = getLinkedFolder()
+  }
+
+  async commenceUnlinkDataFolder () {
+    await unlinkDataFolder(this.$q)
+    this.linkedDataFolder = getLinkedFolder()
   }
 
   /****************************************************************/
