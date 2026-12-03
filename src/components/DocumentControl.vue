@@ -14,6 +14,12 @@
       @trigger-dialog-close="existingObjectDialogClose"
     />
 
+    <!-- Ricerca nel contenuto -->
+    <contentSearchDialog
+      :dialog-trigger="contentSearchDialogTrigger"
+      @trigger-dialog-close="contentSearchDialogClose"
+    />
+
     <!-- Delele document dialog -->
     <deleteDocumentCheckDialog
       :dialog-trigger="deleteObjectDialogTrigger"
@@ -166,6 +172,21 @@
               self="top middle"
             >
               Quick-search an existing document
+            </q-tooltip>
+          </q-btn>
+
+          <q-btn
+            icon="mdi-text-search"
+            color="primary"
+            outline
+            @click="contentSearchAssignUID"
+          >
+            <q-tooltip
+              :delay="500"
+              anchor="bottom middle"
+              self="top middle"
+            >
+              Cerca nel contenuto delle schede (Ctrl+Spazio)
             </q-tooltip>
           </q-btn>
 
@@ -375,6 +396,7 @@ import { Component, Watch } from "vue-property-decorator"
 import BaseClass from "src/BaseClass"
 import newDocumentDialog from "src/components/dialogs/NewDocument.vue"
 import existingDocumentDialog from "src/components/dialogs/ExistingDocument.vue"
+import contentSearchDialog from "src/components/dialogs/ContentSearch.vue"
 import deleteDocumentCheckDialog from "src/components/dialogs/DeleteDocumentCheck.vue"
 import advancedSearchGuideDialog from "src/components/dialogs/AdvancedSearchGuide.vue"
 import keybindCheatsheetDialog from "src/components/dialogs/KeybindCheatsheet.vue"
@@ -393,6 +415,7 @@ import { getLinkedFolder } from "src/scripts/fileSync/fileSync"
   components: {
     newDocumentDialog,
     existingDocumentDialog,
+    contentSearchDialog,
     deleteDocumentCheckDialog,
     advancedSearchGuideDialog,
     keybindCheatsheetDialog,
@@ -443,6 +466,11 @@ export default class DocumentControl extends BaseClass {
     // Quick open existing document
     if (this.determineKeyBind("quickExistingDocument") && !this.SGET_getDialogsState) {
       this.existingObjectAssignUID()
+    }
+
+    // Ricerca nel contenuto
+    if (this.determineKeyBind("openContentSearch") && !this.SGET_getDialogsState) {
+      this.contentSearchAssignUID()
     }
 
     // Quick open existing document
@@ -571,6 +599,19 @@ export default class DocumentControl extends BaseClass {
   existingObjectDialogTrigger: string | false = false
   existingObjectDialogClose () {
     this.existingObjectDialogTrigger = false
+  }
+
+  /****************************************************************/
+  // Ricerca nel contenuto
+  /****************************************************************/
+
+  contentSearchDialogTrigger: string | false = false
+  contentSearchDialogClose () {
+    this.contentSearchDialogTrigger = false
+  }
+
+  contentSearchAssignUID () {
+    this.contentSearchDialogTrigger = this.generateUID()
   }
 
   existingObjectAssignUID () {

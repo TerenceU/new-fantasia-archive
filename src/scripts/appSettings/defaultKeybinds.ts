@@ -11,6 +11,17 @@ export const defaultKeybinds = [
     tooltip: "Open keybind cheatsheet"
   },
 
+  // Ricerca nel contenuto delle schede - CTRL + SPAZIO
+  {
+    altKey: false,
+    ctrlKey: true,
+    shiftKey: false,
+    which: 32,
+    editable: true,
+    id: "openContentSearch",
+    tooltip: "Cerca nel contenuto delle schede"
+  },
+
   // Open full-page search - CTRL + F
   {
     altKey: false,
