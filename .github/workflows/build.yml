@@ -1,30 +1,26 @@
-# This is a basic workflow that is manually triggered
-
 name: Build App
 
-# Manually triggered
+# Builds the Windows app on every push to master, or on demand from the Actions tab.
 on:
+  push:
+    branches: [master]
   workflow_dispatch:
     inputs:
       version:
-        description: "The version of the application being built"
-        required: true
+        description: "Label for the build artifact"
+        required: false
+        default: "dev"
 
 jobs:
-  # Builds all major OS versions of FA
   build:
-    runs-on: ${{ matrix.os }}
-    environment: production
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+    runs-on: windows-latest
 
     steps:
       - name: Check out the code
-        uses: actions/checkout@v2.3.4
+        uses: actions/checkout@v4
 
       - name: Setup Node.js environment
-        uses: actions/setup-node@v2.1.5
+        uses: actions/setup-node@v4
         with:
           node-version: "12.22.12"
 
@@ -33,28 +29,9 @@ jobs:
           npm install
           npm run build
 
-      - name: Upload Linux Artifact - Snap
-        if: ${{ matrix.os == 'ubuntu-latest' }}
-        uses: actions/upload-artifact@v2.2.3
-        with:
-          # Artifact name
-          name: Linux_FA Snap ${{ github.event.inputs.version }}
-          path: |
-            dist/electron/Packaged/*.snap
-
-      - name: Upload Linux Artifact - AppImage
-        if: ${{ matrix.os == 'ubuntu-latest' }}
-        uses: actions/upload-artifact@v2.2.3
-        with:
-          # Artifact name
-          name: Linux_FA AppImage ${{ github.event.inputs.version }}
-          path: |
-            dist/electron/Packaged/*.AppImage
-
       - name: Upload Windows Artifact
-        if: ${{ matrix.os == 'windows-latest' }}
-        uses: actions/upload-artifact@v2.2.3
+        uses: actions/upload-artifact@v4
         with:
-          # Artifact name
-          name: Windows_FA ${{ github.event.inputs.version }}
+          name: New_Fantasia_Archive_Windows_${{ github.event.inputs.version || github.sha }}
           path: dist/electron/Packaged/*.exe
+          if-no-files-found: error
