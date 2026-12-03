@@ -380,13 +380,14 @@ import advancedSearchGuideDialog from "src/components/dialogs/AdvancedSearchGuid
 import keybindCheatsheetDialog from "src/components/dialogs/KeybindCheatsheet.vue"
 import tipsTricksTriviaDialog from "src/components/dialogs/TipsTricksTrivia.vue"
 
-import { I_OpenedDocument } from "src/interfaces/I_OpenedDocument"
+import { I_OpenedDocument, I_ShortenedDocument } from "src/interfaces/I_OpenedDocument"
 import { extend, Loading, QSpinnerGears } from "quasar"
 import { saveDocument } from "src/scripts/databaseManager/documentManager"
 import { createNewWithParent } from "src/scripts/documentActions/createNewWithParent"
 import { copyDocument } from "src/scripts/documentActions/copyDocument"
 
 import { saveProject } from "src/scripts/projectManagement/projectManagent"
+import { getLinkedFolder } from "src/scripts/fileSync/fileSync"
 
 @Component({
   components: {
@@ -715,7 +716,7 @@ export default class DocumentControl extends BaseClass {
         this.SSET_updateOpenedDocument(dataPass)
 
         // @ts-ignore
-        this.SSET_updateDocument({ doc: this.mapShortDocument(doc, this.SGET_allDocumentsByType(doc.type).docs) })
+        this.SSET_updateDocument({ doc: this.mapShortDocument(doc as unknown as I_ShortenedDocument, this.SGET_allDocumentsByType(doc.type).docs as unknown as I_OpenedDocument[]) })
       }
 
       this.$q.notify({
@@ -738,6 +739,88 @@ export default class DocumentControl extends BaseClass {
     this.checkEditability()
     this.checkNew()
     this.checkHasEdits()
+    this.scheduleAutosave()
+  }
+
+  /****************************************************************/
+  // SALVATAGGIO AUTOMATICO (solo con una cartella dati collegata)
+  /****************************************************************/
+
+  autosaveTimer: ReturnType<typeof setTimeout> | null = null
+  autosaveRunning = false
+
+  /**
+   * Programma il salvataggio della scheda attiva 2 secondi dopo l'ultima modifica
+   */
+  scheduleAutosave () {
+    if (!getLinkedFolder()) {
+      return
+    }
+    const currentDoc = this.findRequestedOrActiveDocument()
+    if (!currentDoc || !currentDoc.hasEdits || !currentDoc.editMode) {
+      return
+    }
+    if (this.autosaveTimer) {
+      clearTimeout(this.autosaveTimer)
+    }
+    const docID = currentDoc._id
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null
+      this.autosaveDocument(docID).catch(e => console.error("Salvataggio automatico non riuscito", e))
+    }, 2000)
+  }
+
+  async autosaveDocument (docID: string) {
+    if (this.autosaveRunning) {
+      this.scheduleAutosave()
+      return
+    }
+    const document = this.SGET_allOpenedDocuments.docs.find(d => d._id === docID)
+    if (!document || !document.hasEdits) {
+      return
+    }
+    // Una scheda nuova senza nome non si salva da sola
+    if (!this.retrieveFieldValue(document, "name")) {
+      return
+    }
+
+    this.autosaveRunning = true
+    try {
+      const isNew = document.isNew
+      const snapshot = JSON.stringify(document.extraFields)
+      const docCopy: I_OpenedDocument = extend(true, {}, document)
+      const allOpenedDocuments: I_OpenedDocument[] = extend(true, [], this.SGET_allOpenedDocuments.docs)
+
+      const savedDocument = await saveDocument(docCopy, allOpenedDocuments, this.SGET_allDocuments.docs, true, this, true)
+
+      // Se mentre salvavo hai continuato a scrivere, la tua versione resta com'è (e verrà salvata al giro dopo)
+      const current = this.SGET_allOpenedDocuments.docs.find(d => d._id === docID)
+      if (current && JSON.stringify(current.extraFields) === snapshot) {
+        this.SSET_updateOpenedDocument({ doc: savedDocument.documentCopy, treeAction: false })
+      }
+      else if (current && current.isNew) {
+        const stillEditing: I_OpenedDocument = extend(true, {}, current)
+        stillEditing.isNew = false
+        this.SSET_updateOpenedDocument({ doc: stillEditing, treeAction: false })
+      }
+
+      const shortDoc = this.mapShortDocument(savedDocument.documentCopy as unknown as I_ShortenedDocument, this.SGET_allDocumentsByType(savedDocument.documentCopy.type).docs as unknown as I_OpenedDocument[])
+      if (isNew) {
+        this.SSET_addDocument({ doc: shortDoc })
+      }
+      else {
+        this.SSET_updateDocument({ doc: shortDoc })
+      }
+
+      // Schede collegate aggiornate dalle relazioni
+      for (const doc of savedDocument.allOpenedDocuments) {
+        this.SSET_updateOpenedDocument({ doc: doc, treeAction: false })
+        this.SSET_updateDocument({ doc: this.mapShortDocument(doc as unknown as I_ShortenedDocument, this.SGET_allDocumentsByType(doc.type).docs as unknown as I_OpenedDocument[]) })
+      }
+    }
+    finally {
+      this.autosaveRunning = false
+    }
   }
 
   hasEdits = false
@@ -838,7 +921,7 @@ export default class DocumentControl extends BaseClass {
       this.SSET_updateOpenedDocument(dataPass)
 
       // @ts-ignore
-      this.SSET_updateDocument({ doc: this.mapShortDocument(doc, this.SGET_allDocumentsByType(doc.type).docs) })
+      this.SSET_updateDocument({ doc: this.mapShortDocument(doc as unknown as I_ShortenedDocument, this.SGET_allDocumentsByType(doc.type).docs as unknown as I_OpenedDocument[]) })
     }
   }
 
